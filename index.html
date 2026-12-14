@@ -70,7 +70,7 @@ a{color:var(--ac)}
 <div id="gkeybox" style="margin-top:6px">
 <label class="mu">Бесплатный API-ключ Google Gemini (<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">получить в Google AI Studio</a>)</label>
 <input type="password" id="gkey" placeholder="AIza…" autocomplete="off">
-<div class="mu">Нейросеть Gemini 2.5 Flash различает омографы (ду́ши/души́, бла́го/блага́, все/всё) по смыслу предложения. Работает бесплатно и прямо из браузера.</div>
+<div class="mu">Нейросеть Gemini 3.5 Flash-Lite различает омографы (ду́ши/души́, бла́го/блага́, все/всё) по смыслу предложения. Работает бесплатно и прямо из браузера.</div>
 </div>
 <div id="dictbox" style="margin-top:6px" hidden>
 <div class="mu">Словарь: RUAccent (Apache-2.0) в сборке nakash1987/subly-ru-tts (CC BY 4.0). Скачивается один раз (~90 МБ). Не различает омографы по контексту — после обработки нажмите «Проверить омографы» в блоке 3.</div>
@@ -350,7 +350,7 @@ function alignChunk(origChunk, aiChunk, baseOffset){
 
 async function askGemini(prompt){
   const key=$('gkey').value.trim();
-  const url='https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key='+encodeURIComponent(key);
+  const url='https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key='+encodeURIComponent(key);
   const r=await fetch(url,{
     method:'POST',
     headers:{'content-type':'application/json'},
@@ -1009,7 +1009,7 @@ renderDict();
 <div id="upd" hidden><span style="flex:1">Доступна новая версия</span><button id="updb">Обновить</button></div>
 <script>
 (function(){
-  const APP_VERSION='1.5.0';
+  const APP_VERSION='1.5.1';
   document.getElementById('ver').textContent=APP_VERSION;
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
   if(!('serviceWorker' in navigator))return;
