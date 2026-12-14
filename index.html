@@ -40,6 +40,8 @@ details summary{cursor:pointer;font-weight:600}
 .vb{font-size:30px;min-width:46px;height:52px;padding:0;background:var(--bg);color:var(--fg);border:1px solid var(--ac);font-weight:600}
 .yb{font-size:16px;padding:6px 0;width:100%;margin-top:4px}
 .col{display:flex;flex-direction:column;align-items:center}
+label.chk{display:block;margin:4px 0;cursor:pointer}
+a{color:var(--ac)}
 </style>
 </head>
 <body>
@@ -52,7 +54,7 @@ details summary{cursor:pointer;font-weight:600}
 <select id="enc"><option value="utf-8">Кодировка файла: UTF-8</option><option value="windows-1251">Кодировка файла: Windows-1251</option></select>
 <textarea id="src" rows="3" placeholder="Здесь будет ваш текст. Его можно править: удалять слова, буквы, пробелы. Или вставьте текст сюда."></textarea>
 <div class="mu" id="info"></div>
-<details style="margin-top:8px"><summary>Настройки</summary>
+<details style="margin-top:8px" id="cfgdet"><summary>Настройки</summary>
 <label class="mu">Лимит символов в части</label>
 <input type="number" id="limit" min="100" step="100">
 <label class="mu">Вид ударения</label>
@@ -60,10 +62,23 @@ details summary{cursor:pointer;font-weight:600}
 <label class="mu">Маркер конца аята (необязательно, например ﴾ или ]) — по нему резать в первую очередь</label>
 <input id="marker" placeholder="не задан: режем по абзацам и строкам">
 <label class="mu">Способ расстановки ударений</label>
-<select id="eng"><option value="dict">Бесплатный словарь (без ключа, нужен интернет)</option><option value="ai">Claude (внутри Claude или с API-ключом)</option></select>
-<div class="mu">Словарь: RUAccent (Apache-2.0) в сборке nakash1987/subly-ru-tts (CC BY 4.0). Скачивается один раз, около 90 МБ. Работает только в своей копии страницы, не внутри Claude.</div>
-<div id="keybox"><label class="mu">API-ключ Anthropic (нужен только в скачанной версии для автоударений)</label>
-<input type="password" id="key" placeholder="sk-ant-…" autocomplete="off"></div>
+<select id="eng">
+<option value="gemini">Бесплатная нейросеть Gemini (понимает контекст и омографы)</option>
+<option value="dict">Бесплатный словарь RUAccent (без ключа, офлайн после загрузки)</option>
+<option value="ai">Claude (внутри Claude или с API-ключом, понимает контекст)</option>
+</select>
+<div id="gkeybox" style="margin-top:6px">
+<label class="mu">Бесплатный API-ключ Google Gemini (<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">получить в Google AI Studio</a>)</label>
+<input type="password" id="gkey" placeholder="AIza…" autocomplete="off">
+<div class="mu">Нейросеть Gemini 2.5 Flash различает омографы (ду́ши/души́, бла́го/блага́, все/всё) по смыслу предложения. Работает бесплатно и прямо из браузера.</div>
+</div>
+<div id="dictbox" style="margin-top:6px" hidden>
+<div class="mu">Словарь: RUAccent (Apache-2.0) в сборке nakash1987/subly-ru-tts (CC BY 4.0). Скачивается один раз (~90 МБ). Не различает омографы по контексту — после обработки нажмите «Проверить омографы» в блоке 3.</div>
+</div>
+<div id="keybox" style="margin-top:6px" hidden>
+<label class="mu">API-ключ Anthropic (нужен только в скачанной версии для Claude)</label>
+<input type="password" id="key" placeholder="sk-ant-…" autocomplete="off">
+</div>
 </details>
 <button id="go" style="width:100%;margin-top:10px">Расставить ударения и ё</button>
 <progress id="pg" value="0" max="1" hidden></progress>
@@ -73,7 +88,7 @@ details summary{cursor:pointer;font-weight:600}
 <section>
 <h2>2. Готовые части</h2>
 <div class="mu" id="sum"></div>
-<div class="mu">💡 Нажмите дважды на любое слово в тексте ниже: появится выбор ударной буквы, и ударение сохранится в словаре.</div>
+<div class="mu">💡 Нажмите дважды на любое слово в тексте ниже: появится выбор ударной буквы (и ё/е), а также можно сохранить правило только для связки с соседним словом.</div>
 <div class="mu" id="tapmsg"></div>
 <details style="margin:6px 0"><summary>Прослушивание</summary>
 <div class="mu">Читает голос вашего телефона, в ElevenLabs звучание будет другим. Не все голоса понимают ударения: проверьте кнопкой ниже.</div>
@@ -91,25 +106,29 @@ details summary{cursor:pointer;font-weight:600}
 </section>
 
 <section>
-<h2>3. Разбор слов по одному</h2>
-<div class="mu">Приложение показывает слова, у которых ещё нет ударения. Нажмите на ударную гласную. Если нужна ё, нажмите «ё» под буквой е.</div>
-<label class="mu"><input type="checkbox" id="rvrel" checked style="width:auto;margin-right:6px">Применять и к однокоренным словам</label>
-<label class="mu"><input type="checkbox" id="rvall" style="width:auto;margin-right:6px">Показывать и уже расставленные</label>
-<button id="rvstart" style="width:100%;margin-top:6px">Начать разбор</button>
-<div class="mu" id="rvinfo"></div>
+<h2>3. Разбор слов и омографов</h2>
+<div class="mu">Разбирайте слова без ударения или проверьте спорные омографы (ду́ши/души́, все/всё, бла́го/блага́) в контексте предложения.</div>
+<label class="mu chk"><input type="checkbox" id="rvrel" style="width:auto;margin-right:6px">Применять и к однокоренным словам (осторожно: может менять формы)</label>
+<label class="mu chk"><input type="checkbox" id="rvall" style="width:auto;margin-right:6px">Показывать и уже расставленные</label>
+<div class="row" style="margin-top:6px">
+<button id="rvstart">Слова без ударения</button>
+<button id="rvomo" class="s">Проверить омографы</button>
+</div>
+<div class="mu" id="rvinfo" style="margin-top:6px"></div>
 <div id="rvbox" hidden>
-<div class="mu" id="rvctx"></div>
+<div class="mu" id="rvctx" style="margin-top:6px;padding:8px;background:var(--bg);border-radius:8px;border:1px solid var(--bd)"></div>
 <div id="rvword" style="display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:4px;margin:14px 0"></div>
-<div class="row"><button class="s" id="rvback">← Назад</button><button class="s" id="rvskip">Пропустить →</button></div>
+<label class="mu chk" id="rvphwrap" hidden><input type="checkbox" id="rvph" checked style="width:auto;margin-right:6px"><span id="rvphlbl"></span></label>
+<div class="row" style="margin-top:8px"><button class="s" id="rvback">← Назад</button><button class="s" id="rvskip">Пропустить →</button></div>
 <div class="mu" id="rvmsg" style="margin-top:6px"></div>
 </div>
 </section>
 
 <section>
 <h2>4. Исправить ударение</h2>
-<div class="mu">Введите слово и поставьте + перед ударной гласной (з+амок, зам+ок). Для ё плюс не нужен. Правило применится и к однокоренным словам, которые начинаются так же (по буквам до ударной, но не меньше четырёх), и сохранится на этом устройстве.</div>
+<div class="mu">Введите слово и поставьте + перед ударной гласной (з+амок, зам+ок). Для ё плюс не нужен. По умолчанию правило применяется только к этому слову, чтобы не ломать однокоренные.</div>
 <div class="row"><input id="dv" placeholder="зам+ок" autocapitalize="none" autocomplete="off"><button id="add">Добавить</button><button id="dvs" class="s" title="Послушать">🔊</button></div>
-<label class="mu"><input type="checkbox" id="exact" style="width:auto;margin-right:6px">Только это слово (без однокоренных)</label>
+<label class="mu chk"><input type="checkbox" id="exact" checked style="width:auto;margin-right:6px">Только это слово (без однокоренных)</label>
 <div class="er mu" id="dmsg"></div>
 <details style="margin-top:8px"><summary>Словосочетания (в раю / к раю)</summary>
 <div class="mu">Введите слова через пробел и нажмите на ударную гласную в нужном слове. Правило сработает только там, где эти слова стоят подряд, а одиночное слово не изменится.</div>
@@ -139,9 +158,10 @@ details summary{cursor:pointer;font-weight:600}
 
 <div id="tp" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:20;display:flex;align-items:center;justify-content:center;padding:12px">
 <div style="background:var(--card);border:1px solid var(--ac);border-radius:12px;padding:14px;max-width:560px;width:100%;max-height:90vh;overflow:auto">
-<div class="mu">Нажмите на ударную гласную. Если нужна ё, нажмите «ё» под буквой е.</div>
+<div class="mu">Нажмите на ударную гласную. Под «е» есть кнопка «ё», под «ё» — кнопка «е».</div>
 <div id="tpword" style="display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:4px;margin:12px 0"></div>
-<label class="mu"><input type="checkbox" id="tprel" style="width:auto;margin-right:6px">Применять и к однокоренным словам</label>
+<label class="mu chk" id="tpphwrap" hidden><input type="checkbox" id="tpph" style="width:auto;margin-right:6px"><span id="tpphlbl"></span></label>
+<label class="mu chk" id="tprelwrap"><input type="checkbox" id="tprel" style="width:auto;margin-right:6px">Применять и к однокоренным словам</label>
 <button class="s" id="tpcancel" style="width:100%;margin-top:8px">Отмена</button>
 </div></div>
 <div id="plr" style="display:none;position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));background:var(--card);border:1px solid var(--ac);border-radius:12px;padding:8px 10px;z-index:8;box-shadow:0 2px 12px rgba(0,0,0,.25)">
@@ -154,9 +174,30 @@ const $=id=>document.getElementById(id);
 const VOW=/[аеёиоуыэюя]/gi, WORD=/[А-Яа-яЁё]+/g;
 const norm=s=>s.toLowerCase().replace(/ё/g,'е');
 const nv=w=>(w.match(VOW)||[]).length;
-let text='',ai={},dict={},cfg={limit:10000,style:'acute',marker:''};
+
+// Частые русские омографы и слова с вариативной ё (для контекстной проверки)
+const HOMOGRAPHS=new Set((
+  'души душе благо блага все всем всех вкусите приводим приводите узнаете узнаем узнает узнаешь узнаю узнают ' +
+  'признаю признаешь признает признаем признаете признают стоит стоите стоим стоишь стою стоят ' +
+  'земли воды руки ноги горы реки дороги лица сердца дела слова глаза дома берега города голоса стороны ' +
+  'стены спины зимы весны среды цены жены сестры слуги рабы поля моря полки стрелки белки кружки ' +
+  'замок замка замку замком замке замки мука муки муке муку мукой плачу парить парит парят мою пою крою ' +
+  'повел привел отвел свел ввел развел подвел завел нес прочел счел отрезал обрезал срезал вырезал зарезал ' +
+  'нарезал перерезал разрезал насыпал рассыпал засыпал высыпал осыпал присыпал просыпал ' +
+  'пила жила села пропасть напасть выходить сходить проходить переходить обходить находить заходить уходить ' +
+  'господа пути ночи крови груди двери ели пали атлас орган хлопок ирис сбегать обегать исходить ' +
+  'переносить выносить заносить сносить высыпать насыпать засыпать рассыпать просыпать срезать обрезать ' +
+  'отрезать вырезать нарезать перерезать разрезать вечера утра года часа тени пыли грязи кости цепи ' +
+  'духи духов духам духами духах чудно чудный чудная чудное чудные велики малы широки высоки глубоки ' +
+  'далеки близки холодны молоды зелены красны белы черны темны светлы теплы ясны полны верны равны ' +
+  'правы живы мертвы слепы глухи немы слабы сильны горды мудры добры злы щедры чисты святы просты ' +
+  'пусты густы часты круты остры быстры тихи сухи стары новы милы целы больше меньше лучше хуже ' +
+  'небо неба небу небом небе небеса'
+).split(/\s+/));
+
+let text='',ai={},aiPos={},dict={},cfg={limit:10000,style:'acute',marker:''};
 try{dict=JSON.parse(localStorage.getItem('dict')||'{}');Object.assign(cfg,JSON.parse(localStorage.getItem('cfg')||'{}'))}catch(e){}
-for(const k in dict)if(typeof dict[k]==='string')dict[k]={v:dict[k],exact:false};
+for(const k in dict)if(typeof dict[k]==='string')dict[k]={v:dict[k],exact:true};
 const save=()=>{try{localStorage.setItem('dict',JSON.stringify(dict));localStorage.setItem('cfg',JSON.stringify(cfg))}catch(e){}};
 
 function lastEnd(re,w){let m,e=-1;re.lastIndex=0;while((m=re.exec(w)))e=m.index+m[0].length;return e}
@@ -182,6 +223,7 @@ function tf(w,v){
   for(let i=0;i<w.length;i++){
     let c=w[i];
     if((c==='е'||c==='Е')&&p[i]==='ё')c=c==='е'?'ё':'Ё';
+    else if((c==='ё'||c==='Ё')&&p[i]==='е')c=c==='ё'?'е':'Е';
     const yo=c==='ё'||c==='Ё';
     if(i===si&&!mono&&!yo)o+=cfg.style==='plus'?'+'+c:c+'\u0301';else o+=c;
   }
@@ -192,10 +234,15 @@ function pfOf(e){
   const n=Math.min(p.length,Math.max(si+1,yo+1,4));
   return {n,pre:p.slice(0,n),key:norm(p.slice(0,n)),si};
 }
-const prefs=()=>Object.values(dict).filter(e=>!e.exact).map(pfOf).sort((a,b)=>b.n-a.n);
-function lookup(w,pf){
+const prefs=()=>Object.values(dict).filter(e=>!e.exact&&!e.phrase).map(pfOf).sort((a,b)=>b.n-a.n);
+
+// ИСПРАВЛЕНО: приоритет 1) точный dict -> 2) контекстный aiPos -> 3) словарь ai -> 4) однокоренные префиксы pf
+function lookup(w,pf,pos){
   const k=norm(w),e=dict[k];
-  if(e)return e.v;
+  if(e&&!e.phrase)return e.v;
+  if(pos!==undefined&&aiPos[pos])return aiPos[pos];
+  const a=ai[w.toLowerCase()];
+  if(a)return a;
   for(const x of pf){
     if(k.length>=x.n&&k.startsWith(x.key)){
       const lw=w.toLowerCase(),b=(ai[lw]||lw).replace('+','');
@@ -204,18 +251,19 @@ function lookup(w,pf){
       return x.si>=0?p.slice(0,x.si)+'+'+p.slice(x.si):p;
     }
   }
-  return ai[w.toLowerCase()];
+  return undefined;
 }
+
 const SEP=/[ \t\u00a0]+/y,WORDY=/[А-Яа-яЁё]+/y;
 const apply=t=>{
-  const pf=prefs(),c=new Map(),ph={};
+  const pf=prefs(),ph={};
   for(const [k,e] of Object.entries(dict))if(e.phrase){const ws=e.v.split(' '),f=norm(ws[0].replace('+',''));(ph[f]=ph[f]||[]).push({pk:k.split(' '),vs:ws})}
   for(const a in ph)ph[a].sort((x,y)=>y.pk.length-x.pk.length);
-  const one=(w,v0)=>{
-    if(/[ёЁ]/.test(w))return w;
-    if(v0&&(v0.includes('+')||v0.includes('ё')))return tf(w,v0);
-    if(!c.has(w))c.set(w,lookup(w,pf));
-    const v=c.get(w);return v?tf(w,v):w;
+  const one=(w,v0,pos)=>{
+    if(v0&&(v0.includes('+')||v0.includes('ё')||/[ёЁ]/.test(w)))return tf(w,v0);
+    const v=lookup(w,pf,pos);
+    if(v)return tf(w,v);
+    return w;
   };
   const re=/[А-Яа-яЁё]+/g;let out='',last=0,m;
   while((m=re.exec(t))){
@@ -227,25 +275,117 @@ const apply=t=>{
         if(q>0){SEP.lastIndex=pos;const sm=SEP.exec(t);if(!sm){ok=false;break}parts.push(sm[0]);pos+=sm[0].length}
         WORDY.lastIndex=pos;const wm=WORDY.exec(t);
         if(!wm||norm(wm[0])!==p.pk[q]){ok=false;break}
-        parts.push(wm[0]);pos+=wm[0].length;
+        parts.push({w:wm[0],s:wm.index});pos+=wm[0].length;
       }
       if(ok){hit={p,parts,end:pos};break}
     }
     out+=t.slice(last,s);
     if(hit){
-      hit.parts.forEach((x,i)=>{out+=i%2===0?one(x,hit.p.vs[i/2]):x});
+      hit.parts.forEach((x,i)=>{
+        if(i%2===0){
+          const pv=hit.p.vs[i/2];
+          out+=one(x.w,pv.includes('+')||pv.includes('ё')||norm(pv)!==pv?pv:null,x.s);
+        }else out+=x;
+      });
       last=hit.end;re.lastIndex=hit.end;
-    }else{out+=one(w);last=s+w.length}
+    }else{out+=one(w,null,s);last=s+w.length}
   }
   return out+t.slice(last);
 };
-async function ask(s,prompt){
-  if(s)return await s.json(prompt);
-  const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':$('key').value.trim(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:8000,messages:[{role:'user',content:prompt}]})});
-  if(!r.ok)throw {code:r.status===429?'rate_limited':'http',message:r.status};
-  const d=await r.json();
-  return JSON.parse(d.content.map(c=>c.text||'').join('').replace(/```json|```/g,'').trim());
+
+// Контекстный промпт для нейросетей (Gemini и Claude): возвращает сам текст с + и ё
+const ctxPrompt=p=>`Ты эксперт по русской орфографии, орфоэпии и ударениям.
+Расставь ударения и букву ё в тексте ниже для качественной озвучки (в тексте могут быть религиозные и архаичные слова, арабские имена и термины кириллицей).
+
+Строгие правила:
+1. Ставь знак + ПЕРЕД ударной гласной (например: во +имя Алл+аха, из ед+иной душ+и).
+2. В односложных словах (где одна гласная) знак + НЕ ставь.
+3. Восстанавливай букву ё везде, где она нужна по смыслу и орфографии (всё/все, повёл, идёт, счёл, несётся). В словах с буквой ё знак + НЕ ставь (ё всегда ударная).
+4. Тщательно проверяй омографы по контексту, падежу, числу и наклонению (например: из единой душ+и / прие́млет д+уши; вам бл+аго / благ+а награда; вкус+ите — повелительное; прив+одим — глагол).
+5. КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО менять, добавлять или удалять слова, буквы (кроме е↔ё), знаки препинания и переносы строк.
+6. Верни ТОЛЬКО обработанный текст без комментариев, заголовков и кавычек.
+
+Текст:
+${p}`;
+
+// Безопасное выравнивание ответа нейросети с оригиналом (защита от галлюцинаций и потерь)
+function alignChunk(origChunk, aiChunk, baseOffset){
+  const origWords=[];
+  let m;const re=/[А-Яа-яЁё]+/g;
+  while((m=re.exec(origChunk)))origWords.push({w:m[0],pos:baseOffset+m.index,n:norm(m[0])});
+  const aiRaw=(aiChunk.replace(/([А-Яа-яЁё])\u0301/g,'+$1').match(/[А-Яа-яЁё+]+/g)||[]).map(w=>{
+    let clean=w.toLowerCase();
+    // убираем лишние плюсы, если модель поставила больше одного
+    const first=clean.indexOf('+');
+    if(first>=0)clean=clean.slice(0,first+1)+clean.slice(first+1).replace(/\+/g,'');
+    return {v:clean,n:norm(clean.replace(/\+/g,''))};
+  });
+  let j=0,matched=0;
+  for(let i=0;i<origWords.length;i++){
+    const ow=origWords[i];
+    // ищем совпадение в окне до 8 слов вперёд (на случай если модель пропустила или добавила слово)
+    let found=-1;
+    for(let k=j;k<Math.min(aiRaw.length,j+8);k++){
+      if(aiRaw[k].n===ow.n){found=k;break}
+    }
+    if(found>=0){
+      const av=aiRaw[found].v;
+      const p=av.replace('+','');
+      if(p.length===ow.w.length){
+        const hasPlus=av.includes('+');
+        const hasYo=p.includes('ё')||/[ёЁ]/.test(ow.w);
+        if(hasPlus||hasYo||nv(ow.w)>1){
+          aiPos[ow.pos]=av;
+          if(!HOMOGRAPHS.has(ow.n)&&!(ow.w.toLowerCase() in ai)&&(hasPlus||p.includes('ё'))){
+            ai[ow.w.toLowerCase()]=av;
+          }
+        }
+        matched++;
+      }
+      j=found+1;
+    }
+  }
+  return {total:origWords.length,matched};
 }
+
+async function askGemini(prompt){
+  const key=$('gkey').value.trim();
+  const url='https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key='+encodeURIComponent(key);
+  const r=await fetch(url,{
+    method:'POST',
+    headers:{'content-type':'application/json'},
+    body:JSON.stringify({
+      contents:[{parts:[{text:prompt}]}],
+      generationConfig:{temperature:0.1}
+    })
+  });
+  if(!r.ok){
+    let msg='HTTP '+r.status;
+    try{const e=await r.json();if(e.error&&e.error.message)msg=e.error.message}catch(_){}
+    throw {code:r.status===429?'rate_limited':'http',status:r.status,message:msg};
+  }
+  const d=await r.json();
+  const txt=d.candidates&&d.candidates[0]&&d.candidates[0].content&&d.candidates[0].content.parts
+    ? d.candidates[0].content.parts.map(p=>p.text||'').join('') : '';
+  if(!txt)throw {code:'empty',message:'Пустой ответ от Gemini'};
+  return txt.trim();
+}
+
+async function askClaude(sample,prompt){
+  if(sample){
+    if(typeof sample.text==='function')return await sample.text(prompt);
+    return String(await sample.complete(prompt));
+  }
+  const r=await fetch('https://api.anthropic.com/v1/messages',{
+    method:'POST',
+    headers:{'content-type':'application/json','x-api-key':$('key').value.trim(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+    body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:8000,messages:[{role:'user',content:prompt}]})
+  });
+  if(!r.ok)throw {code:r.status===429?'rate_limited':'http',status:r.status,message:'HTTP '+r.status};
+  const d=await r.json();
+  return d.content.map(c=>c.text||'').join('').trim();
+}
+
 const cand=w=>!/[ёЁ]/.test(w)&&(nv(w)>1||/[еЕ]/.test(w));
 
 async function copy(s,btn){
@@ -298,23 +438,31 @@ $('add').onclick=()=>{
     m.textContent='Добавлено. Однокоренных в тексте: '+hit.length+(hit.length?' ('+hit.slice(0,8).join(', ')+(hit.length>8?'…':'')+'). Если среди них лишние, удалите правило и добавьте с галочкой «Только это слово».':'.');
   }
 };
-const rv={list:[],i:0,hist:[]};
+
 const RVV='аеёиоуыэюя';
-// ===== Двойное нажатие на слово в готовой части =====
+// ===== Двойное нажатие на слово в готовой части (с поддержкой словосочетаний и ё↔е) =====
 const WORDX=/[А-Яа-яЁё\u0301+]+/g;
-let tapLast=0,tapOpenAt=0,tapUndo=null;
+let tapLast=0,tapOpenAt=0,tapCtx=null;
 function rerender(){
   const y=window.scrollY,old=[...document.querySelectorAll('#out textarea')].map(t=>({s:t.scrollTop,h:t.style.height}));
   render();renderDict();
   document.querySelectorAll('#out textarea').forEach((t,i)=>{const o=old[i];if(o){if(o.h)t.style.height=o.h;t.scrollTop=o.s}});
   window.scrollTo(0,y);
 }
-function wordAt(t,pos){
-  let m;WORDX.lastIndex=0;
+function wordCtxAt(t,pos){
+  let m,prev=null;WORDX.lastIndex=0;
   while((m=WORDX.exec(t))){
     const st=m.index,en=st+m[0].length;
-    if(pos>=st&&pos<=en)return m[0];
+    if(pos>=st&&pos<=en){
+      const cur={raw:m[0],st,en};
+      let next=null;
+      const m2=WORDX.exec(t);
+      if(m2&&/^[ \t\u00a0]+$/.test(t.slice(en,m2.index)))next={raw:m2[0],st:m2.index,en:m2.index+m2[0].length};
+      const prevAdj=prev&&/^[ \t\u00a0]+$/.test(t.slice(prev.en,st))?prev:null;
+      return {cur,prev:prevAdj,next};
+    }
     if(st>pos)break;
+    prev={raw:m[0],st,en};
   }
   return null;
 }
@@ -325,39 +473,79 @@ function tapClick(ta){
 function tapOpen(ta){
   if(Date.now()-tapOpenAt<700)return;
   const a=ta.selectionStart,b=ta.selectionEnd;
-  const raw=wordAt(ta.value,a===b?a:Math.floor((a+b)/2));
-  if(!raw)return;
-  const base=raw.replace(/[\u0301+]/g,'').toLowerCase();
+  const ctx=wordCtxAt(ta.value,a===b?a:Math.floor((a+b)/2));
+  if(!ctx)return;
+  const base=ctx.cur.raw.replace(/[\u0301+]/g,'').toLowerCase();
   if(!base||!nv(base))return;
-  const msg=$('tapmsg');msg.className='mu';
-  if(base.includes('ё')){msg.textContent='В слове «'+base+'» уже есть ё, оно и есть ударная.';return}
   tapOpenAt=Date.now();
   try{ta.blur();const g=window.getSelection&&window.getSelection();if(g)g.removeAllRanges()}catch(e){}
-  showTap(base);
+  // Подбираем соседнее слово для опции «Только в связке»
+  let neighbor=null;
+  if(ctx.prev)neighbor={side:'prev',w:ctx.prev.raw.replace(/[\u0301+]/g,'').toLowerCase()};
+  else if(ctx.next)neighbor={side:'next',w:ctx.next.raw.replace(/[\u0301+]/g,'').toLowerCase()};
+  tapCtx={base,neighbor};
+  showTap(base,neighbor);
 }
 function closeTap(){$('tp').hidden=true}
-function showTap(base){
-  $('tprel').checked=$('rvrel').checked;
+function showTap(base,neighbor){
+  $('tprel').checked=false;
+  const phw=$('tpphwrap'),phc=$('tpph');
+  if(neighbor){
+    const phText=neighbor.side==='prev'?neighbor.w+' '+base:base+' '+neighbor.w;
+    $('tpphlbl').textContent='Только в связке «'+phText+'» (для омографов)';
+    phw.hidden=false;
+    phc.checked=HOMOGRAPHS.has(norm(base));
+  }else{
+    phw.hidden=true;phc.checked=false;
+  }
+  $('tprelwrap').hidden=phc.checked;
+  phc.onchange=()=>{$('tprelwrap').hidden=phc.checked};
+
   const ww=$('tpword');ww.innerHTML='';
   [...base].forEach((ch,j)=>{
     if(!RVV.includes(ch)){const s=document.createElement('span');s.className='lt';s.textContent=ch;ww.append(s);return}
     const col=document.createElement('div');col.className='col';
-    const b=document.createElement('button');b.className='vb';b.textContent=ch;b.onclick=()=>tapCommit(base,j,false);
+    const b=document.createElement('button');b.className='vb';b.textContent=ch;b.onclick=()=>tapCommit(base,j,ch==='ё'?'keepYo':'stress');
     col.append(b);
-    if(ch==='е'){const y=document.createElement('button');y.className='s yb';y.textContent='ё';y.onclick=()=>tapCommit(base,j,true);col.append(y)}
+    if(ch==='е'){const y=document.createElement('button');y.className='s yb';y.textContent='ё';y.onclick=()=>tapCommit(base,j,'toYo');col.append(y)}
+    if(ch==='ё'){const y=document.createElement('button');y.className='s yb';y.textContent='е';y.onclick=()=>tapCommit(base,j,'toE');col.append(y)}
     ww.append(col);
   });
   $('tp').hidden=false;
 }
-function tapCommit(base,j,toYo){
-  const k=norm(base),ch=[...base];
-  if(toYo)ch[j]='ё';
-  const v=toYo?ch.join(''):ch.slice(0,j).join('')+'+'+ch.slice(j).join('');
-  const prev=dict[k],rel=$('tprel').checked;
-  dict[k]={v,exact:!rel};save();closeTap();rerender();
-  let m='Сохранено в словаре: '+v;
-  if(rel&&text){
-    const x=pfOf(dict[k]);
+function buildWordVal(base,j,mode){
+  const ch=[...base];
+  if(mode==='toYo'){ch[j]='ё';return ch.join('')}
+  if(mode==='keepYo')return ch.join('');
+  if(mode==='toE'){
+    ch[j]='е';
+    const w=ch.join('');
+    return nv(w)>1?ch.slice(0,j).join('')+'+'+ch.slice(j).join(''):w;
+  }
+  // stress
+  for(let i=0;i<ch.length;i++)if(ch[i]==='ё')ch[i]='е';
+  return nv(base)>1?ch.slice(0,j).join('')+'+'+ch.slice(j).join(''):ch.join('');
+}
+function tapCommit(base,j,mode){
+  const vWord=buildWordVal(base,j,mode);
+  const usePhrase=$('tpph').checked&&tapCtx&&tapCtx.neighbor;
+  let k,entry,prev;
+  if(usePhrase){
+    const nb=tapCtx.neighbor;
+    const v=nb.side==='prev'?nb.w+' '+vWord:vWord+' '+nb.w;
+    k=norm(nb.side==='prev'?nb.w+' '+base:base+' '+nb.w);
+    prev=dict[k];
+    entry={v,exact:true,phrase:true};
+  }else{
+    k=norm(base);
+    prev=dict[k];
+    const rel=$('tprel').checked;
+    entry={v:vWord,exact:!rel};
+  }
+  dict[k]=entry;save();closeTap();rerender();
+  let m='Сохранено в словаре: '+entry.v;
+  if(!entry.exact&&!entry.phrase&&text){
+    const x=pfOf(entry);
     const hit=[...new Set((text.match(WORD)||[]).map(t=>t.toLowerCase()))].filter(t=>norm(t)!==k&&t.length>=x.n&&norm(t).startsWith(x.key));
     if(hit.length)m+='. Заодно применено к: '+hit.slice(0,8).join(', ')+(hit.length>8?'…':'');
   }
@@ -369,58 +557,107 @@ function tapCommit(base,j,toYo){
 $('tpcancel').onclick=closeTap;
 $('tp').addEventListener('click',e=>{if(e.target===$('tp'))closeTap()});
 
+// ===== Блок 3: Разбор слов без ударения И проверка омографов в контексте =====
+const rv={mode:'words',list:[],i:0,hist:[]};
 function showRv(){
   const pf=prefs(),all=$('rvall').checked;
-  const R=w=>{const v=lookup(w,pf);return !!v&&v.includes('+')};
-  while(rv.i<rv.list.length&&!all&&R(rv.list[rv.i]))rv.i++;
-  if(rv.i>=rv.list.length){$('rvbox').hidden=true;$('rvstart').hidden=false;$('rvinfo').textContent='Разбор закончен ✓ Просмотрено слов: '+rv.list.length+'.';return}
-  const w=rv.list[rv.i],rest=rv.list.slice(rv.i).filter(x=>all||!R(x)).length;
-  const re=new RegExp('(^|[^А-Яа-яЁё])('+w+')(?![А-Яа-яЁё])','gi'),all_=[...text.matchAll(re)];
-  $('rvinfo').textContent='Осталось слов: '+rest+(all_.length?' · это слово встречается раз: '+all_.length:'');
-  const c=$('rvctx');c.textContent='';
-  if(all_[0]){
-    const m=all_[0],s=m.index+m[1].length;
-    const a=text.slice(Math.max(0,s-50),s).replace(/\s+/g,' '),b=text.slice(s+w.length,s+w.length+50).replace(/\s+/g,' ');
-    const bold=document.createElement('b');bold.textContent=text.slice(s,s+w.length);
+  if(rv.mode==='words'){
+    const R=w=>{const v=lookup(w,pf);return !!v&&(v.includes('+')||v.includes('ё'))};
+    while(rv.i<rv.list.length&&!all&&R(rv.list[rv.i]))rv.i++;
+    if(rv.i>=rv.list.length){$('rvbox').hidden=true;$('rvinfo').textContent='Разбор закончен ✓ Просмотрено слов: '+rv.list.length+'.';return}
+    const w=rv.list[rv.i],rest=rv.list.slice(rv.i).filter(x=>all||!R(x)).length;
+    const re=new RegExp('(^|[^А-Яа-яЁё])('+w+')(?![А-Яа-яЁё])','gi'),all_=[...text.matchAll(re)];
+    $('rvinfo').textContent='Осталось слов: '+rest+(all_.length?' · встречается раз: '+all_.length:'');
+    const c=$('rvctx');c.textContent='';
+    if(all_[0]){
+      const m=all_[0],s=m.index+m[1].length;
+      const a=text.slice(Math.max(0,s-55),s).replace(/\s+/g,' '),b=text.slice(s+w.length,s+w.length+55).replace(/\s+/g,' ');
+      const bold=document.createElement('b');bold.textContent=text.slice(s,s+w.length);
+      c.append('…'+a,bold,b+'…');
+    }
+    $('rvphwrap').hidden=true;
+    const base=((dict[norm(w)]&&dict[norm(w)].v)||ai[w]||w).replace('+','');
+    renderRvButtons(w,base,null);
+  }else{
+    // Режим омографов: проходим по каждому вхождению в тексте
+    if(rv.i>=rv.list.length){$('rvbox').hidden=true;$('rvinfo').textContent='Проверка омографов закончена ✓ Проверено вхождений: '+rv.list.length+'.';return}
+    const item=rv.list[rv.i];
+    $('rvinfo').textContent='Омограф '+(rv.i+1)+' из '+rv.list.length;
+    const c=$('rvctx');c.textContent='';
+    const a=text.slice(Math.max(0,item.pos-55),item.pos).replace(/\s+/g,' ');
+    const b=text.slice(item.pos+item.raw.length,item.pos+item.raw.length+55).replace(/\s+/g,' ');
+    const bold=document.createElement('b');bold.textContent=item.raw;
     c.append('…'+a,bold,b+'…');
+    if(item.neighbor){
+      const phText=item.neighbor.side==='prev'?item.neighbor.w+' '+item.w:item.w+' '+item.neighbor.w;
+      $('rvphlbl').textContent='Сохранить только в связке «'+phText+'»';
+      $('rvphwrap').hidden=false;$('rvph').checked=true;
+    }else{$('rvphwrap').hidden=true;$('rvph').checked=false}
+    const curVal=lookup(item.w,pf,item.pos)||item.w;
+    renderRvButtons(item.w,curVal.replace('+',''),item);
   }
-  const base=((dict[norm(w)]&&dict[norm(w)].v)||ai[w]||w).replace('+',''),ww=$('rvword');ww.innerHTML='';
+}
+function renderRvButtons(w,base,omoItem){
+  const ww=$('rvword');ww.innerHTML='';
   [...base].forEach((ch,j)=>{
     if(!RVV.includes(ch)){const s=document.createElement('span');s.className='lt';s.textContent=ch;ww.append(s);return}
     const col=document.createElement('div');col.className='col';
-    const b=document.createElement('button');b.className='vb';b.textContent=ch;b.onclick=()=>rvCommit(w,base,j,ch==='ё',false);
+    const b=document.createElement('button');b.className='vb';b.textContent=ch;
+    b.onclick=()=>rvCommit(w,base,j,ch==='ё'?'keepYo':'stress',omoItem);
     col.append(b);
-    if(ch==='е'){const y=document.createElement('button');y.className='s yb';y.textContent='ё';y.onclick=()=>rvCommit(w,base,j,true,true);col.append(y)}
+    if(ch==='е'){const y=document.createElement('button');y.className='s yb';y.textContent='ё';y.onclick=()=>rvCommit(w,base,j,'toYo',omoItem);col.append(y)}
+    if(ch==='ё'){const y=document.createElement('button');y.className='s yb';y.textContent='е';y.onclick=()=>rvCommit(w,base,j,'toE',omoItem);col.append(y)}
     ww.append(col);
   });
 }
-function rvCommit(w,base,j,asYo,toYo){
-  const k=norm(w),ch=[...base];
-  if(toYo)ch[j]='ё';
-  const v=asYo?ch.join(''):ch.slice(0,j).join('')+'+'+ch.slice(j).join('');
-  rv.hist.push({k,prev:dict[k],i:rv.i});
-  dict[k]={v,exact:!$('rvrel').checked};save();render();renderDict();
-  let msg='Сохранено: '+v;
-  if($('rvrel').checked&&text){
-    const x=pfOf(dict[k]);
-    const hit=[...new Set((text.match(WORD)||[]).map(t=>t.toLowerCase()))].filter(t=>norm(t)!==k&&t.length>=x.n&&norm(t).startsWith(x.key));
-    if(hit.length)msg+='. Заодно применено к: '+hit.slice(0,8).join(', ')+(hit.length>8?'…':'');
+function rvCommit(w,base,j,mode,omoItem){
+  const vWord=buildWordVal(base,j,mode);
+  let k,entry;
+  if(omoItem&&$('rvph').checked&&omoItem.neighbor){
+    const nb=omoItem.neighbor;
+    const v=nb.side==='prev'?nb.w+' '+vWord:vWord+' '+nb.w;
+    k=norm(nb.side==='prev'?nb.w+' '+w:w+' '+nb.w);
+    entry={v,exact:true,phrase:true};
+  }else{
+    k=norm(w);
+    entry={v:vWord,exact:!$('rvrel').checked};
   }
-  $('rvmsg').textContent=msg;
+  rv.hist.push({k,prev:dict[k],i:rv.i});
+  dict[k]=entry;save();render();renderDict();
+  $('rvmsg').textContent='Сохранено: '+entry.v;
   rv.i++;showRv();
 }
 $('rvstart').onclick=()=>{
   if(!text){$('rvinfo').textContent='Сначала загрузите или вставьте текст.';return}
+  rv.mode='words';
   rv.list=[...new Set((text.match(WORD)||[]).map(w=>w.toLowerCase()))].filter(w=>!w.includes('ё')&&nv(w)>1);
-  rv.i=0;rv.hist=[];$('rvmsg').textContent='';$('rvstart').hidden=true;$('rvbox').hidden=false;showRv();
+  rv.i=0;rv.hist=[];$('rvmsg').textContent='';$('rvbox').hidden=false;showRv();
+};
+$('rvomo').onclick=()=>{
+  if(!text){$('rvinfo').textContent='Сначала загрузите или вставьте текст.';return}
+  rv.mode='omo';rv.list=[];
+  const re=/[А-Яа-яЁё]+/g;let m,tokens=[];
+  while((m=re.exec(text)))tokens.push({raw:m[0],w:m[0].toLowerCase(),n:norm(m[0]),pos:m.index,end:m.index+m[0].length});
+  for(let i=0;i<tokens.length;i++){
+    const tk=tokens[i];
+    if(!HOMOGRAPHS.has(tk.n))continue;
+    let neighbor=null;
+    if(i>0&&/^[ \t\u00a0]+$/.test(text.slice(tokens[i-1].end,tk.pos)))neighbor={side:'prev',w:tokens[i-1].w};
+    else if(i+1<tokens.length&&/^[ \t\u00a0]+$/.test(text.slice(tk.end,tokens[i+1].pos)))neighbor={side:'next',w:tokens[i+1].w};
+    rv.list.push({raw:tk.raw,w:tk.w,pos:tk.pos,neighbor});
+  }
+  rv.i=0;rv.hist=[];$('rvmsg').textContent='';
+  if(!rv.list.length){$('rvbox').hidden=true;$('rvinfo').textContent='Спорных омографов из списка не найдено ✓';return}
+  $('rvbox').hidden=false;showRv();
 };
 $('rvskip').onclick=()=>{rv.hist.push({skip:1,i:rv.i});rv.i++;showRv()};
 $('rvback').onclick=()=>{
   const h=rv.hist.pop();if(!h)return;
   if(!h.skip){if(h.prev)dict[h.k]=h.prev;else delete dict[h.k];save();render();renderDict();$('rvmsg').textContent='Отменено.'}
-  rv.i=h.i;$('rvbox').hidden=false;$('rvstart').hidden=true;showRv();
+  rv.i=h.i;$('rvbox').hidden=false;showRv();
 };
-$('rvall').onchange=()=>{if(!$('rvbox').hidden)showRv()};
+$('rvall').onchange=()=>{if(!$('rvbox').hidden&&rv.mode==='words')showRv()};
+
 let pb=[];
 function renderPb(){
   const box=$('pbbox');box.innerHTML='';
@@ -446,6 +683,8 @@ $('pbsave').onclick=()=>{
   dict[norm(pb.map(o=>o.w).join(' '))]={v,exact:true,phrase:true};save();render();renderDict();
   $('pbmsg').textContent='Сохранено: '+v;
 };
+
+// ===== Прослушивание (Web Speech API) =====
 const TS='speechSynthesis' in window;
 function fillVoices(){
   if(!TS)return;const s=$('tvoice'),cur=s.value;s.innerHTML='';
@@ -467,38 +706,6 @@ if(TS){
   $('tvoice').onfocus=fillVoices;$('tref').onclick=fillVoices;
   $('tvoice').parentElement.addEventListener('toggle',fillVoices);
 }
-function pieces(t){
-  const out=[];
-  for(const line of t.split(/\n+/)){
-    let s=line.trim();
-    while(s.length>180){let i=s.lastIndexOf(' ',180);if(i<60)i=180;out.push(s.slice(0,i));s=s.slice(i).trim()}
-    if(s)out.push(s);
-  }
-  return out;
-}
-function speak(t){
-  if(!TS){$('tmsg').textContent='Этот браузер не умеет читать вслух.';return}
-  speechSynthesis.cancel();speechSynthesis.resume();$('tpause').textContent='⏸ Пауза';
-  if($('tmarks').value==='0')t=t.replace(/\u0301/g,'').replace(/\+(?=[аеёиоуыэюя])/gi,'');
-  const v=speechSynthesis.getVoices().find(x=>x.name===$('tvoice').value);
-  pieces(t).forEach(p=>{const u=new SpeechSynthesisUtterance(p);u.lang='ru-RU';if(v)u.voice=v;u.rate=parseFloat($('trate').value)||1;speechSynthesis.speak(u)});
-}
-$('trate').oninput=()=>{$('trv').textContent=$('trate').value};
-$('tstop').onclick=()=>{if(TS)speechSynthesis.cancel()};
-$('tpause').onclick=()=>{
-  if(!TS)return;
-  if(speechSynthesis.paused){speechSynthesis.resume();$('tpause').textContent='⏸ Пауза'}
-  else{speechSynthesis.pause();$('tpause').textContent='▶ Дальше'}
-};
-$('ttest').onclick=()=>{
-  const a=tf('замок','з+амок'),b=tf('замок','зам+ок');
-  $('tmsg').textContent='Звучит: «'+a+'», «'+b+'», «'+a+'», «'+b+'». Если слова звучат по-разному, голос понимает ударения. Если одинаково, он их игнорирует: тогда на слух проверяйте только ё, а ударения смотрите глазами.';
-  $('tmarks').value='1';speak(a+'. '+b+'. '+a+'. '+b+'.');
-};
-$('dvs').onclick=()=>{
-  const v=$('dv').value.trim().toLowerCase();if(!v)return;
-  const p=v.replace('+','');speak(/[+ё]/.test(v)?tf(p,v):p);
-};
 const P={pieces:[],i:0,playing:false,paused:false,gen:0,u:null};
 let drag=false;
 function pieces(t){
@@ -560,9 +767,19 @@ function stopPlay(close){
   P.gen++;if(TS)speechSynthesis.cancel();
   P.playing=false;P.paused=false;P.i=0;if(close)P.pieces=[];updBar();
 }
+$('trate').oninput=()=>{$('trv').textContent=$('trate').value};
 $('tpause').onclick=togglePause;$('ppause').onclick=togglePause;
 $('tstop').onclick=()=>stopPlay(false);$('pstop').onclick=()=>stopPlay(false);
 $('pclose').onclick=()=>stopPlay(true);
+$('ttest').onclick=()=>{
+  const a=tf('замок','з+амок'),b=tf('замок','зам+ок');
+  $('tmsg').textContent='Звучит: «'+a+'», «'+b+'», «'+a+'», «'+b+'». Если слова звучат по-разному, голос понимает ударения. Если одинаково, он их игнорирует: тогда на слух проверяйте только ё, а ударения смотрите глазами.';
+  $('tmarks').value='1';speak(a+'. '+b+'. '+a+'. '+b+'.');
+};
+$('dvs').onclick=()=>{
+  const v=$('dv').value.trim().toLowerCase();if(!v)return;
+  const p=v.replace('+','');speak(/[+ё]/.test(v)?tf(p,v):p);
+};
 $('tbar').addEventListener('pointerdown',()=>{drag=true});
 $('tbar').addEventListener('pointercancel',()=>{drag=false});
 $('tbar').oninput=()=>{
@@ -576,7 +793,7 @@ $('tbar').onchange=()=>{
 $('q').oninput=renderDict;
 
 function saveDraft(t){try{localStorage.setItem('draft',t)}catch(e){}}
-function setText(t){text=t;ai={};saveDraft(t);$('info').textContent=t?'Символов: '+t.length+' · слов: '+((t.match(WORD)||[]).length):'';render();renderDict()}
+function setText(t){text=t;ai={};aiPos={};saveDraft(t);$('info').textContent=t?'Символов: '+t.length+' · слов: '+((t.match(WORD)||[]).length):'';render();renderDict()}
 $('file').onchange=e=>{
   const f=e.target.files[0];if(!f)return;
   const r=new FileReader();
@@ -591,7 +808,7 @@ $('paste').onclick=async()=>{
 };
 let tmr;
 $('src').oninput=()=>{
-  text=$('src').value;saveDraft(text);
+  text=$('src').value;aiPos={};saveDraft(text);
   $('info').textContent=text?'Символов: '+text.length+' · слов: '+((text.match(WORD)||[]).length):'';
   clearTimeout(tmr);tmr=setTimeout(render,400);
 };
@@ -604,13 +821,7 @@ try{const d=localStorage.getItem('draft');if(d){setText(d);$('src').value=d;$('s
   };
 });
 
-const prompt_=(p,ws)=>`Ты эксперт по русской орфографии и ударениям. Ниже русский текст (в нём могут быть арабские имена и термины, записанные кириллицей) и список слов из него.
-Для КАЖДОГО слова из списка верни его форму: перед ударной гласной поставь знак +, а букву е замени на ё везде, где по правилам орфографии нужна ё. В односложных словах + не ставь. Учитывай контекст (омографы). Буквы, кроме е→ё, менять нельзя.
-Ответ: только JSON-объект вида {"слово": "сл+ово"}, ключи ровно как в списке, без пояснений.
-Список: ${ws.join(', ')}
-Текст:
-${p}`;
-
+// ===== Бинарный словарь RUAccent =====
 const ENC=new TextEncoder();
 function cmpKey(u,s,l,kb){const m=Math.min(l,kb.length);for(let i=0;i<m;i++){const d=u[s+i]-kb[i];if(d)return d}return l-kb.length}
 class Bin{
@@ -651,9 +862,27 @@ function dictStress(k){
   const pos=DB.S.u[p];
   return pos===255||pos>=r.length?r:r.slice(0,pos)+'+'+r.slice(pos);
 }
+
+function updateEngUI(){
+  const v=$('eng').value;
+  $('gkeybox').hidden=v!=='gemini';
+  $('dictbox').hidden=v!=='dict';
+  $('keybox').hidden=v!=='ai';
+}
+try{$('eng').value=localStorage.getItem('eng')||'gemini'}catch(e){}
+updateEngUI();
+$('eng').onchange=()=>{try{localStorage.setItem('eng',$('eng').value)}catch(e){}updateEngUI()};
+try{$('gkey').value=localStorage.getItem('gkey')||''}catch(e){}
+$('gkey').onchange=()=>{try{localStorage.setItem('gkey',$('gkey').value.trim())}catch(e){}};
+try{$('key').value=localStorage.getItem('akey')||''}catch(e){}
+$('key').onchange=()=>{try{localStorage.setItem('akey',$('key').value.trim())}catch(e){}};
+Promise.resolve(window.claude?.use('sample')).then(s=>{if(s&&$('eng').value==='ai')$('keybox').hidden=true}).catch(()=>{});
+
 $('go').onclick=async()=>{
   if(!text){$('status').textContent='Сначала загрузите или вставьте текст.';return}
-  if($('eng').value==='dict'){
+  const eng=$('eng').value;
+
+  if(eng==='dict'){
     const btn=$('go');btn.disabled=true;
     try{
       if(!DB){
@@ -661,51 +890,55 @@ $('go').onclick=async()=>{
         const [a,b]=await Promise.all([getBin('ru_stress.bin'),getBin('ru_yo.bin')]);
         DB={S:new Bin(a,'RUS1'),Y:new Bin(b,'RUYO')};
       }
-    }catch(e){btn.disabled=false;$('status').textContent='Не удалось загрузить словарь. Внутри Claude страница не выходит в интернет, откройте свою копию страницы. Ошибка: '+e.message;return}
+    }catch(e){btn.disabled=false;$('status').textContent='Не удалось загрузить словарь: '+e.message;return}
     const pf0=prefs(),miss=[];
     for(const k of new Set((text.match(WORD)||[]).filter(cand).map(w=>w.toLowerCase()))){
       if(k in ai||lookup(k,pf0))continue;
       const v=dictStress(k);if(v)ai[k]=v;else miss.push(k);
     }
     btn.disabled=false;render();renderDict();
-    $('status').textContent='Готово ✓'+(miss.length?' Не найдено в словаре: '+miss.length+' (например: '+miss.slice(0,15).join(', ')+'). Разберите их в блоке 3.':'');
+    $('status').textContent='Готово ✓'+(miss.length?' Не найдено в словаре: '+miss.length+' (например: '+miss.slice(0,12).join(', ')+'). ':' ')+'Рекомендуем нажать «Проверить омографы» в блоке 3.';
     return;
   }
-  const sample=await window.claude?.use('sample');
-  if(!sample&&!$('key').value.trim()){$('status').textContent='Введите API-ключ Anthropic в «Настройках» или пользуйтесь своим словарём ниже.';return}
-  const pieces=split(text,2500,''),pg=$('pg'),pf0=prefs();
-  pg.hidden=false;pg.max=pieces.length;pg.value=0;$('go').disabled=true;$('status').textContent='';
-  let bad=0,stop='';
-  for(let i=0;i<pieces.length&&!stop;i++){
-    const p=pieces[i];
-    const ws=[...new Set((p.match(WORD)||[]).filter(cand).map(w=>w.toLowerCase()))].filter(w=>!(w in ai)&&!lookup(w,pf0));
-    if(ws.length){
-      try{
-        const r=await ask(sample,prompt_(p,ws));
-        let got=0;
-        for(const k of ws){
-          const v=r&&typeof r[k]==='string'?r[k].trim().toLowerCase():'';
-          if(v&&norm(v.replace('+',''))===norm(k)){ai[k]=v;got++}
-        }
-        if(got<ws.length)bad++;
-      }catch(e){
-        bad++;
-        if(e&&e.code==='http'&&(e.message==401||e.message==403))stop='API-ключ не подошёл.';
-        else if(e&&e.code==='not_granted')stop='Доступ к Claude не разрешён.';
-        else if(e&&e.code==='rate_limited')stop='Достигнут лимит запросов, нажмите кнопку позже: прогресс сохранён.';
-      }
+
+  let sample=null;
+  if(eng==='gemini'){
+    if(!$('gkey').value.trim()){
+      $('cfgdet').open=true;
+      $('status').textContent='Вставьте бесплатный ключ Google AI Studio в «Настройках» (или переключитесь на офлайн-словарь RUAccent).';
+      return;
     }
-    pg.value=i+1;$('status').textContent='Обработано '+(i+1)+' из '+pieces.length;
+  }else{
+    sample=await window.claude?.use('sample');
+    if(!sample&&!$('key').value.trim()){
+      $('cfgdet').open=true;
+      $('status').textContent='Введите API-ключ Anthropic в «Настройках» или выберите Gemini / словарь.';
+      return;
+    }
+  }
+
+  const chunks=split(text,2200,cfg.marker),pg=$('pg');
+  pg.hidden=false;pg.max=chunks.length;pg.value=0;$('go').disabled=true;$('status').textContent='Обрабатываю с учётом контекста…';
+  let bad=0,stop='',offset=0;
+  for(let i=0;i<chunks.length&&!stop;i++){
+    const ch=chunks[i];
+    try{
+      const outTxt=eng==='gemini'?await askGemini(ctxPrompt(ch)):await askClaude(sample,ctxPrompt(ch));
+      alignChunk(ch,outTxt,offset);
+    }catch(e){
+      bad++;
+      if(e&&(e.status===400||e.status===401||e.status===403))stop='API-ключ не подошёл ('+(e.message||e.status)+').';
+      else if(e&&e.code==='rate_limited')stop='Достигнут лимит запросов. Подождите минуту и нажмите кнопку снова.';
+      else stop='Ошибка: '+(e&&e.message?e.message:'неизвестная');
+    }
+    offset+=ch.length;
+    pg.value=i+1;$('status').textContent='Обработано частей: '+(i+1)+' из '+chunks.length;
     render();renderDict();
   }
   $('go').disabled=false;
-  $('status').textContent=stop||(bad?'Готово, но часть слов не обработана. Нажмите кнопку ещё раз — дообработается только пропущенное.':'Готово ✓ Дальше разберите оставшиеся слова в блоке 3.');
+  $('status').textContent=stop||(bad?'Готово с пропусками. Нажмите ещё раз.':'Готово ✓ Ударения и ё расставлены с учётом контекста.');
 };
-try{$('eng').value=localStorage.getItem('eng')||(window.claude?'ai':'dict')}catch(e){}
-$('eng').onchange=()=>{try{localStorage.setItem('eng',$('eng').value)}catch(e){}};
-try{$('key').value=localStorage.getItem('akey')||''}catch(e){}
-$('key').onchange=()=>{try{localStorage.setItem('akey',$('key').value.trim())}catch(e){}};
-Promise.resolve(window.claude?.use('sample')).then(s=>{if(s)$('keybox').hidden=true}).catch(()=>{});
+
 $('impb').onclick=()=>{
   let n=0;
   for(let l of $('imp').value.split(/\r?\n/)){
@@ -776,7 +1009,7 @@ renderDict();
 <div id="upd" hidden><span style="flex:1">Доступна новая версия</span><button id="updb">Обновить</button></div>
 <script>
 (function(){
-  const APP_VERSION='1.4.1';
+  const APP_VERSION='1.5.0';
   document.getElementById('ver').textContent=APP_VERSION;
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
   if(!('serviceWorker' in navigator))return;
